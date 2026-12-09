@@ -60,6 +60,40 @@ print(f"Flagged Algorithms: {result.flagged_algorithms}")
 
 ---
 
+## Architecture
+
+```mermaid
+flowchart LR
+    TOK["JWE Compact Token (5 base64url parts)"] --> PARSE["audit.parse_jwe_compact (decode_base64url header)"]
+    PARSE --> HDR["JWE Header (alg, enc)"]
+    HDR --> VULN["Quantum-Vulnerable Check (RSA-OAEP*, ECDH-ES*)"]
+    HDR --> ENC["Content Encryption Check (enc == A256GCM)"]
+    HDR --> APPR["compliance.APPROVED_ALGORITHMS (ML-KEM-512 / 768 / 1024)"]
+    STD["compliance.get_compliance_standard (FIPS_203 / CNSA_2_0)"] --> VULN
+    VULN --> RES["AuditResult (compliant, flagged_algorithms, metadata)"]
+    ENC --> RES
+    APPR --> RES
+```
+
+```mermaid
+sequenceDiagram
+    participant Caller as "Gateway / Python Caller"
+    participant Audit as "pqblocks_jwe_audit.audit"
+    participant Compliance as "pqblocks_jwe_audit.compliance"
+
+    Caller->>Audit: audit_jwe(jwe_compact, standards)
+    Audit->>Audit: parse_jwe_compact(jwe_compact)
+    Audit->>Audit: check alg for RSA-OAEP* and ECDH-ES*
+    loop Each ComplianceStandard in standards
+        Audit->>Compliance: get_compliance_standard(standard)
+        Compliance-->>Audit: quantum_vulnerable_algorithms & approved_algorithms
+    end
+    Audit->>Audit: verify enc == A256GCM and alg in APPROVED_ALGORITHMS
+    Audit-->>Caller: AuditResult(compliant, flagged_algorithms, metadata)
+```
+
+---
+
 ## Features
 
 - **Microsecond Policy Auditing**: Audits headers in ~4.15 microseconds (>240,000 evaluations/second).
